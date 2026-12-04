@@ -1,0 +1,35 @@
+name: Напоминания
+
+on:
+  schedule:
+    # Время в UTC. Ташкент = UTC+5. GitHub запускает с задержкой 5–15 минут,
+    # поэтому ставим чуть раньше: 06:52 UTC ≈ 12:00 по Ташкенту.
+    - cron: '52 6 * * *'
+  workflow_dispatch:          # кнопка «Run workflow» для проверки вручную
+
+permissions:
+  contents: read
+  actions: write              # нужно, чтобы расписание не отключилось (см. последний шаг)
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Отправить сообщение
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+        run: node remind.mjs
+      # GitHub отключает расписание в публичных репозиториях, если 60 дней не было изменений.
+      # Раз в неделю (по понедельникам) продлеваем его сами.
+      - name: Не дать расписанию уснуть
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(TZ=Asia/Tashkent date +%u)" = "1" ]; then
+            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/remind.yml/enable" && echo "Расписание продлено"
+          fi
