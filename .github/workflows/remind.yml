@@ -8,8 +8,12 @@ on:
   workflow_dispatch:          # кнопка «Run workflow» для проверки вручную
 
 permissions:
-  contents: read
-  actions: write              # нужно, чтобы расписание не отключилось (см. последний шаг)
+  contents: write             # сохранить обновлённый (зашифрованный) список подписчиков
+  actions: write              # не дать расписанию отключиться (последний шаг)
+
+concurrency:
+  group: remind               # два запуска одновременно не идут
+  cancel-in-progress: false
 
 jobs:
   remind:
@@ -19,10 +23,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Отправить сообщение
+      - name: Собрать новых подписчиков и разослать сообщение
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          SUBS_KEY: ${{ secrets.SUBS_KEY }}
         run: node remind.mjs
+      - name: Сохранить зашифрованный список
+        run: |
+          if [ -n "$(git status --porcelain subscribers.enc)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add subscribers.enc
+            git commit -m "Обновлён список подписчиков (зашифрован)"
+            git push
+          fi
       # GitHub отключает расписание в публичных репозиториях, если 60 дней не было изменений.
       # Раз в неделю (по понедельникам) продлеваем его сами.
       - name: Не дать расписанию уснуть
