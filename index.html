@@ -723,6 +723,42 @@ const months = {}, incomes = {}, plans = {}, bigs = {};
 let goals = [], svByYear = {}, ch = { week: null, wins: 0, done: {} }, fx = null;
 
 const $ = id => document.getElementById(id);
+// Разряды в полях сумм: «100000» → «100 000». Работает и в выражениях («1200+350» → «1 200+350»).
+function groupDigits(str) {
+  return String(str).replace(/\s+/g, '').replace(/\d+(?:[.,]\d*)?/g, n => {
+    const i = n.match(/^\d+/)[0];                               // целая часть — с разрядами, дробная как есть
+    return i.replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + n.slice(i.length);
+  });
+}
+function fmtMoneyInput(el) {
+  const v = el.value, pos = el.selectionStart ?? v.length;
+  const keep = v.slice(0, pos).replace(/\s/g, '').length;     // сколько значащих символов слева от курсора
+  const nv = groupDigits(v);
+  if (nv === v) return;
+  el.value = nv;
+  let i = 0, k = 0; while (i < nv.length && k < keep) { if (!/\s/.test(nv[i])) k++; i++; }
+  try { el.setSelectionRange(i, i); } catch (e) {}
+}
+// Backspace/Delete по пробелу-разделителю удаляет соседнюю цифру, а не «ничего»
+document.addEventListener('beforeinput', e => {
+  const t = e.target;
+  if (!t.matches || !t.matches('input[inputmode="decimal"]')) return;
+  if (e.inputType !== 'deleteContentBackward' && e.inputType !== 'deleteContentForward') return;
+  const a = t.selectionStart, b = t.selectionEnd, v = t.value;
+  if (a !== b) return;
+  const back = e.inputType === 'deleteContentBackward';
+  const i = back ? a - 1 : a;                       // какой символ удалили бы
+  if (i < 0 || i >= v.length || v[i] !== ' ') return;
+  const j = back ? i - 1 : i + 1;                   // цифра за пробелом
+  if (j < 0 || j >= v.length) return;
+  e.preventDefault();
+  const lo = Math.min(i, j), nv = v.slice(0, lo) + v.slice(lo + 2);
+  t.value = nv; const c = back ? lo : lo; t.setSelectionRange(c, c);
+  t.dispatchEvent(new Event('input', { bubbles: true }));
+}, true);
+// перехватываем ввод раньше остальных обработчиков; calc() пробелы и так игнорирует
+document.addEventListener('input', e => { const t = e.target; if (t.matches && t.matches('input[inputmode="decimal"]')) fmtMoneyInput(t); }, true);
+const setMoney = (el, v) => { el.value = v === '' || v == null || v === 0 ? '' : groupDigits(String(v).replace('.', ',')); };
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 const vy = () => view.getFullYear(), vm = () => view.getMonth();
 const isCur = (y = vy(), m = vm()) => y === TY && m === TM;
@@ -1027,7 +1063,8 @@ async function renderRec() {
   $('empty').textContent = view > today ? 'Этот месяц ещё не наступил.' : 'В этом месяце записей пока нет.';
   const days = [...new Set([...F.E.map(e => e.day), ...F.I.map(e => e.day)])].sort((a, b) => b - a);
   days.forEach(dn => {
-    const ex = F.E.filter(e => e.day === dn), inc = F.I.filter(e => e.day === dn);
+    // внутри дня — последние добавленные сверху (записи хранятся в порядке добавления)
+    const ex = F.E.filter(e => e.day === dn).reverse(), inc = F.I.filter(e => e.day === dn).reverse();
     const d = new Date(y, m, dn);
     const wrap = document.createElement('div');
     wrap.className = 'day';
@@ -1225,7 +1262,7 @@ function renderEditChips() {
 function openEdit(k, e) {
   editing = { ...e, kind: k, y: vy(), m: vm() }; // kind — расход или доход; поле e.k у дохода — это источник
   $('eTitle').textContent = k === 'inc' ? 'Изменить доход' : 'Изменить трату';
-  $('eAmount').value = String(e.amt).replace('.', ',');
+  setMoney($('eAmount'), e.amt);
   $('eNote').value = e.note;
   $('eDate').value = dateKey(new Date(editing.y, editing.m, e.day));
   $('eMsg').textContent = ''; $('ePreview').textContent = '';
@@ -1472,7 +1509,7 @@ async function renderPlanMonth() {
     row.className = 'erow inc';
     row.innerHTML = `<input maxlength="30" placeholder="Зарплата" aria-label="Источник дохода"><input class="amt num" inputmode="decimal" placeholder="Сумма" aria-label="Сумма"><button class="xbtn" aria-label="Удалить">×</button>`;
     const [n, a] = row.querySelectorAll('input');
-    n.value = it.n; a.value = it.amt || '';
+    n.value = it.n; setMoney(a, it.amt || '');
     n.oninput = () => { it.n = n.value; dirty(); };
     a.oninput = () => { it.amt = calc(a.value) || 0; dirty(); };
     row.querySelector('.xbtn').onclick = () => { planDraft.inc = planDraft.inc.filter(x => x !== it); dirty(true); renderPlanMonth(); };
@@ -1490,7 +1527,7 @@ async function renderPlanMonth() {
       `<div class="sub2"><input class="num" inputmode="numeric" placeholder="День" aria-label="День оплаты"><select aria-label="Категория">${CATS.map(c => `<option value="${c.id}">${c.e} ${c.s}</option>`).join('')}</select><span class="st"></span></div>`;
     const [n, a, d] = row.querySelectorAll('input');
     const sel = row.querySelector('select');
-    n.value = it.n; a.value = it.amt || ''; d.value = it.day || ''; sel.value = it.cat || 'util';
+    n.value = it.n; setMoney(a, it.amt || ''); d.value = it.day || ''; sel.value = it.cat || 'util';
     n.oninput = () => { it.n = n.value; dirty(); };
     a.oninput = () => { it.amt = calc(a.value) || 0; dirty(); };
     d.oninput = () => { it.day = Math.min(31, Math.max(1, parseInt(d.value) || 1)); dirty(); };
@@ -1541,7 +1578,7 @@ async function renderPlanMonth() {
       : `<input id="pSaveAmt" class="num" inputmode="decimal" placeholder="Сколько отложить" style="width:100%"><p class="note-line" style="margin:6px 0 0" id="pSavePct"></p>`);
   sv.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { planDraft.save = b.dataset.s === 'auto' ? null : (planDraft.save ?? gNeed); dirty(true); renderPlanMonth(); });
   if (!auto) {
-    const inp = $('pSaveAmt'); inp.value = planDraft.save || '';
+    const inp = $('pSaveAmt'); setMoney(inp, planDraft.save || '');
     const pct = () => { const inc = sum(planDraft.inc); $('pSavePct').textContent = inc ? `${Math.round((planDraft.save || 0) / inc * 100)}% ожидаемого дохода` : ''; };
     inp.oninput = () => { planDraft.save = calc(inp.value) || 0; dirty(); pct(); };
     pct();
@@ -1558,7 +1595,7 @@ async function renderPlanMonth() {
     row.querySelector('.ln div').textContent = c.id === 'unexp' ? 'Непредвиденные расходы (резерв)' : c.n;
     row.querySelector('.ls').textContent = spent ? `потрачено ${money(spent)}` + (L ? ` · ${Math.round(spent / L * 100)}%` : '') : 'трат нет';
     const inp = row.querySelector('input');
-    inp.value = L || '';
+    setMoney(inp, L || '');
     inp.oninput = () => { const v = calc(inp.value); if (v > 0) planDraft.limits[c.id] = v; else delete planDraft.limits[c.id]; dirty(); };
     limBox.appendChild(row);
   });
