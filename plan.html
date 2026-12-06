@@ -149,10 +149,45 @@
   .appnav a.on{ background:var(--btn); color:var(--btn-text); box-shadow:0 3px 10px color-mix(in srgb, var(--btn) 35%, transparent); }
   .appnav a.on i{ filter:none; opacity:1; }
   .appnav a:active{ opacity:.7; }
+
+  /* Плашка «Включить напоминания» */
+  .notif{ display:flex; align-items:center; gap:10px; background:var(--card); border-radius:14px; padding:10px 12px; margin:-4px 0 14px; }
+  .notif .ni{ font-size:22px; flex:0 0 auto; }
+  .notif .nt{ flex:1; min-width:0; font-size:13.5px; line-height:1.35; }
+  .notif .nt small{ display:block; color:var(--hint); font-size:12px; }
+  .notif .nb{ display:flex; flex-direction:column; gap:4px; flex:0 0 auto; }
+  .notif button{ border:none; font:inherit; cursor:pointer; border-radius:10px; padding:7px 12px; font-size:13px; font-weight:600; }
+  .notif .yes{ background:var(--btn); color:var(--btn-text); }
+  .notif .no{ background:none; color:var(--hint); padding:3px 12px; font-weight:500; }
 </style>
 </head>
 <body>
 <nav class="appnav"><a data-app="plan" href="plan.html" class="on" aria-current="page"><i>✅</i><span>Мой день</span></a><a data-app="fin" href="index.html"><i>💰</i><span>Мои финансы</span></a><a data-app="health" href="health.html"><i>❤️</i><span>Моё здоровье</span></a></nav>
+<div class="notif" id="notifBar" hidden>
+  <span class="ni">🔔</span>
+  <span class="nt">Ежедневное напоминание<small>Раз в день в 12:00 — пожелание и напоминание о записях</small></span>
+  <span class="nb"><button class="yes" id="notifYes">Включить</button><button class="no" id="notifNo">Не надо</button></span>
+</div>
+<script>
+/* Плашка подписки: показывается в Telegram, пока не нажали «Включить» или «Не надо».
+   «Включить» открывает бота со ссылкой ?start=remind — бот получает /start, и робот рассылки
+   добавляет человека в список (зашифрованный) при ближайшем запуске. */
+(function () {
+  const BOT = 'Trachu_s_umom_bot', KEY = 'notif';
+  const tg = window.Telegram && window.Telegram.WebApp;
+  if (!tg || !tg.initData) return;               // вне Telegram не показываем
+  const cloud = tg.isVersionAtLeast && tg.isVersionAtLeast('6.9') && tg.CloudStorage;
+  const get = cb => cloud ? cloud.getItem(KEY, (e, v) => cb(e ? 'err' : v)) : cb((() => { try { return localStorage.getItem(KEY); } catch (e) { return 'err'; } })());
+  const set = (v, cb) => { if (cloud) cloud.setItem(KEY, v, () => cb && cb()); else { try { localStorage.setItem(KEY, v); } catch (e) {} cb && cb(); } };
+  const bar = document.getElementById('notifBar');
+  get(v => { if (!v) bar.hidden = false; });
+  document.getElementById('notifYes').onclick = () => {
+    bar.hidden = true;
+    set('on', () => tg.openTelegramLink('https://t.me/' + BOT + '?start=remind'));
+  };
+  document.getElementById('notifNo').onclick = () => { bar.hidden = true; set('no'); };
+})();
+</script>
 <script>
 /* Переход между разделами: сначала дописываем несохранённое, потом открываем другую страницу */
 (function () {
