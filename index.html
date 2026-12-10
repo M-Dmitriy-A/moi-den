@@ -662,6 +662,9 @@ const CATS = [
   { id: 'unexp',  e: '⚡', s: 'Непредвид.',  n: 'Непредвиденные расходы' },
 ];
 const CAT = Object.fromEntries(CATS.map(c => [c.id, c]));
+// Повседневные категории: траты идут почти каждый день, и крупная покупка в них (большая закупка продуктов) —
+// обычное дело, а не разовая. Их прогнозируем по дневному темпу. Остальные — по типичной сумме за месяц.
+const EVERYDAY = new Set(['food', 'cafe', 'taxi', 'cat', 'fun']);
 const OLD = ['food', 'cafe', 'taxi', 'home', 'mobile', 'meds', 'clothes', 'fun', 'gifts', 'unexp']; // номера из первой версии
 const catOf = id => CAT[typeof id === 'number' ? OLD[id] : id] || CAT.unexp;
 const SRCS = [
@@ -1305,6 +1308,37 @@ async function deleteEntry() {
   closeEdit(); haptic(); await render();
 }
 
+/* ============ Прогноз трат на месяц ============ */
+// Типичный месяц берём из истории (до 3 прошлых месяцев с тратами), а если её нет — из лимитов плана.
+async function forecastMonth(y, m, V, F) {
+  const dim = daysIn(y, m), left = dim - TD;
+  const hist = [];
+  for (let i = 1; i <= 3; i++) {
+    const d = new Date(y, m - i, 1);
+    const L = variable(await loadMonth(d.getFullYear(), d.getMonth()));
+    if (L.length) hist.push({ L, days: daysIn(d.getFullYear(), d.getMonth()) });
+  }
+  const lim = F.p.limits || {};
+  // повседневные: темп этого месяца, в первые 10 дней смешанный с историей или лимитами
+  const curDaily = sum(V.filter(e => EVERYDAY.has(e.cat))) / TD;
+  let base = null, baseSrc = '';
+  if (hist.length) { base = sum(hist, h => sum(h.L.filter(e => EVERYDAY.has(e.cat))) / h.days) / hist.length; baseSrc = 'прошлых месяцев'; }
+  else { const l = [...EVERYDAY].reduce((a, c) => a + (+lim[c] || 0), 0); if (l) { base = l / dim; baseSrc = 'лимитов плана'; } }
+  const w = Math.min(1, TD / 10);
+  const daily = base == null ? curDaily : w * curDaily + (1 - w) * base;
+  // остальные категории: обычная сумма за месяц минус уже потраченное
+  let rest = 0;
+  CATS.filter(c => !EVERYDAY.has(c.id)).forEach(c => {
+    const spent = sum(V.filter(e => e.cat === c.id));
+    let typical = 0;
+    if (hist.length) typical = sum(hist, h => sum(h.L.filter(e => e.cat === c.id))) / hist.length;
+    else typical = +lim[c.id] || 0;
+    rest += Math.max(0, typical - spent);
+  });
+  const unpaid = sum(F.p.fixed.filter(f => !F.p.paid[f.id])) + sum(F.big.filter(b => !F.p.paid['b_' + b.id]));
+  return { daily, left, rest, unpaid, w, base, baseSrc };
+}
+
 /* ============ Вкладка «Анализ» ============ */
 async function renderAna() {
   const y = vy(), m = vm(), cur = isCur();
@@ -1341,19 +1375,18 @@ async function renderAna() {
 
   $('aFcBox').hidden = !cur;
   if (cur) {
-    // Прогноз = уже потрачено + обычный темп × оставшиеся дни + ещё не оплаченные платежи плана.
-    // Первые 10 дней темп смешивается с лимитами плана: по 2–3 дням судить рано.
-    const left = daysIn(y, m) - TD;
-    const planRate = F.limP ? F.limP / daysIn(y, m) : null;
-    const w = Math.min(1, TD / 10);
-    const rate = planRate == null ? regRate : w * regRate + (1 - w) * planRate;
-    const unpaid = sum(F.p.fixed.filter(f => !F.p.paid[f.id])) + sum(F.big.filter(b => !F.p.paid['b_' + b.id]));
-    const fc = Math.round(F.spendF + rate * left + unpaid);
+    // Прогноз = потрачено
+    //   + повседневные категории: дневной темп × оставшиеся дни
+    //   + остальные категории: сколько обычно уходит за месяц минус уже потраченное (не меньше нуля)
+    //   + ещё не оплаченные платежи плана.
+    const fcst = await forecastMonth(y, m, V, F);
+    const fc = Math.round(F.spendF + fcst.daily * fcst.left + fcst.rest + fcst.unpaid);
     $('aFc').textContent = money(fc);
     let s = F.spendP ? (fc > F.spendP ? `<span class="over-t">выше плана на ${money(fc - F.spendP)}</span>` : `<span class="ok-t">укладываетесь в план</span>`) : '';
-    s += (s ? '<br>' : '') + `темп ~${short(rate)} в день`;
-    if (big1.length) s += ` · крупные разовые (${short(sum(big1))}) учтены один раз`;
-    if (w < 1 && planRate != null) s += `<br>до 10-го числа прогноз частично опирается на лимиты плана`;
+    s += (s ? '<br>' : '') + `повседневные ~${short(fcst.daily)} в день`;
+    if (fcst.rest) s += ` · остальное ещё ~${short(fcst.rest)}`;
+    if (fcst.unpaid) s += ` · платежи плана ${short(fcst.unpaid)}`;
+    if (fcst.w < 1 && fcst.base != null) s += `<br>до 10-го числа темп частично берётся из ${fcst.baseSrc}`;
     else if (TD < 7) s += `<br>прошло только ${TD} ${plural(TD, 'день', 'дня', 'дней')} — оценка грубая`;
     $('aFcSub').innerHTML = s;
   }
@@ -1448,6 +1481,7 @@ async function renderAna() {
 function oneOffs(list, limP) {
   const median = a => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[Math.floor((s.length - 1) / 2)]; };
   return list.filter(e => {
+    if (EVERYDAY.has(e.cat)) return false;                 // закупка продуктов на неделю — не «разовая»
     const others = list.filter(x => x !== e).map(x => x.amt);
     const med = median(others);
     if (others.length >= 2 && e.amt >= 5 * med) return true;
