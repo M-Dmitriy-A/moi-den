@@ -1,0 +1,10 @@
+{
+  "appId": "uz.moiden.app",
+  "appName": "Мой день",
+  "webDir": "www",
+  "server": {
+    "url": "https://m-dmitriy-a.github.io/moi-den/",
+    "androidScheme": "https"
+  },
+  "android": { "allowMixedContent": false }
+}

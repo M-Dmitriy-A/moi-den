@@ -275,10 +275,147 @@ try {
   .notif button{ border:none; font:inherit; cursor:pointer; border-radius:10px; padding:7px 12px; font-size:13px; font-weight:600; }
   .notif .yes{ background:var(--btn); color:var(--btn-text); }
   .notif .no{ background:none; color:var(--hint); padding:3px 12px; font-weight:500; }
+
+  /* ⚙️ Данные: резервная копия и уведомления (общий блок для трёх разделов) */
+  .appnav.withgear{ grid-template-columns:repeat(3, minmax(0, 1fr)) 40px; }
+  .appnav .gear{ display:flex; align-items:center; justify-content:center; border:none; border-radius:14px; background:var(--card); font-size:18px; cursor:pointer; padding:0; color:var(--hint); }
+  .dsheet{ position:fixed; inset:0; z-index:200; background:rgba(0,0,0,.45); display:flex; align-items:flex-end; justify-content:center; }
+  .dsheet[hidden]{ display:none !important; }
+  .dbox{ background:var(--bg); color:var(--text); width:100%; max-width:560px; max-height:88vh; overflow:auto; border-radius:18px 18px 0 0; padding:16px 16px calc(20px + env(safe-area-inset-bottom, 0px)); font-size:14px; }
+  .dbox h3{ margin:0 0 4px; font-size:17px; }
+  .dbox h4{ margin:18px 0 6px; font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--hint); font-weight:600; }
+  .dbox p{ margin:4px 0 8px; color:var(--hint); line-height:1.45; font-size:13px; }
+  .dbox button{ display:block; width:100%; border:none; font:inherit; font-weight:600; border-radius:12px; padding:12px; margin-top:8px; cursor:pointer; background:var(--card); color:var(--btn); }
+  .dbox button.pri{ background:var(--btn); color:var(--btn-text); }
+  .dbox button.danger{ background:var(--card); color:#e53935; }
+  .dbox textarea{ width:100%; box-sizing:border-box; min-height:90px; border:none; border-radius:12px; padding:10px; background:var(--card); color:var(--text); font:12px/1.4 ui-monospace, Menlo, monospace; resize:vertical; }
+  .dbox .dmsg{ min-height:1.2em; margin-top:6px; font-size:13px; }
+  .dbox .dmsg.ok{ color:#34a853; } .dbox .dmsg.err{ color:#e53935; }
+  .dbox .drow{ display:flex; align-items:center; justify-content:space-between; gap:10px; background:var(--card); border-radius:12px; padding:10px 12px; }
+  .dbox .dsw{ width:48px; height:28px; border-radius:14px; background:color-mix(in srgb, var(--hint) 35%, transparent); position:relative; flex:0 0 auto; margin:0; padding:0; }
+  .dbox .dsw::after{ content:""; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%; background:#fff; transition:left .15s; }
+  .dbox .dsw.on{ background:#34a853; } .dbox .dsw.on::after{ left:23px; }
 </style>
 </head>
 <body>
 <nav class="appnav"><a data-app="plan" href="plan.html"><i>✅</i><span>Мой день</span></a><a data-app="fin" href="index.html" class="on" aria-current="page"><i>💰</i><span>Мои финансы</span></a><a data-app="health" href="health.html"><i>❤️</i><span>Моё здоровье</span></a></nav>
+<div class="dsheet" id="dSheet" hidden>
+  <div class="dbox" role="dialog" aria-modal="true" aria-label="Данные">
+    <h3>⚙️ Данные</h3>
+    <p id="dWhere"></p>
+    <div id="dNotifBlock" hidden>
+      <h4>Напоминание</h4>
+      <div class="drow"><span>Каждый день в 12:00</span><button class="dsw" id="dNotifSw" role="switch" aria-label="Напоминание в 12:00"></button></div>
+      <div class="dmsg" id="dNotifMsg"></div>
+    </div>
+    <h4>Резервная копия</h4>
+    <p>Все записи трёх разделов одним блоком текста. Сохрани его, например, в «Избранное» Telegram — из него можно восстановить данные на другом телефоне или перенести их из Telegram в приложение и обратно.</p>
+    <button class="pri" id="dExport">Скопировать резервную копию</button>
+    <textarea id="dOut" readonly hidden aria-label="Резервная копия"></textarea>
+    <div class="dmsg" id="dExMsg"></div>
+    <h4>Восстановить</h4>
+    <p>Вставь сюда текст резервной копии. Текущие записи на этом устройстве будут заменены.</p>
+    <textarea id="dIn" placeholder="Вставь резервную копию…" aria-label="Текст резервной копии"></textarea>
+    <button class="danger" id="dImport">Восстановить из копии</button>
+    <div class="dmsg" id="dImMsg"></div>
+    <button id="dClose">Закрыть</button>
+  </div>
+</div>
+<script>
+/* ⚙️ Данные: резервная копия (Telegram и приложение) и ежедневное напоминание (только в Android-приложении) */
+(function () {
+  const $ = id => document.getElementById(id);
+  const tg = window.Telegram && window.Telegram.WebApp;
+  const inTG = !!(tg && tg.initData);
+  const cloud = inTG && tg.isVersionAtLeast && tg.isVersionAtLeast('6.9') ? tg.CloudStorage : null;
+  const cap = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() ? window.Capacitor : null;
+  // какие ключи — записи пользователя (служебные вроде курса валют и флагов не переносим)
+  const OWN = k => /^(m|i|p|y|sv|h|n|pm|d)_/.test(k) || ['goals', 'ch', 'settings', 'rules', 'hs'].includes(k);
+  const keys = () => new Promise(res => {
+    if (cloud) cloud.getKeys((e, k) => res(e ? [] : (k || []).filter(OWN)));
+    else { try { res(Object.keys(localStorage).filter(OWN)); } catch (e) { res([]); } }
+  });
+  const getMany = ks => new Promise(res => {
+    const out = {}; if (!ks.length) return res(out);
+    if (!cloud) { ks.forEach(k => { try { out[k] = localStorage.getItem(k); } catch (e) {} }); return res(out); }
+    let left = Math.ceil(ks.length / 20);
+    for (let i = 0; i < ks.length; i += 20) cloud.getItems(ks.slice(i, i + 20), (e, v) => { if (!e && v) Object.assign(out, v); if (--left === 0) res(out); });
+  });
+  const setOne = (k, v) => new Promise(res => { if (cloud) cloud.setItem(k, v, e => res(!e)); else { try { localStorage.setItem(k, v); res(true); } catch (e) { res(false); } } });
+  const delMany = ks => new Promise(res => { if (!ks.length) return res(); if (cloud) { let left = Math.ceil(ks.length / 50); for (let i = 0; i < ks.length; i += 50) cloud.removeItems(ks.slice(i, i + 50), () => { if (--left === 0) res(); }); } else { ks.forEach(k => { try { localStorage.removeItem(k); } catch (e) {} }); res(); } });
+  const msg = (id, t, cls) => { $(id).textContent = t; $(id).className = 'dmsg' + (cls ? ' ' + cls : ''); };
+
+  // кнопка ⚙️ в переключателе разделов
+  const nav = document.querySelector('.appnav');
+  const g = document.createElement('button'); g.className = 'gear'; g.type = 'button'; g.textContent = '⚙️'; g.setAttribute('aria-label', 'Данные и резервная копия');
+  nav.appendChild(g); nav.classList.add('withgear');
+  g.onclick = () => { $('dSheet').hidden = false; $('dOut').hidden = true; ['dExMsg', 'dImMsg'].forEach(i => msg(i, '')); };
+  $('dClose').onclick = () => { $('dSheet').hidden = true; };
+  $('dSheet').addEventListener('click', e => { if (e.target === $('dSheet')) $('dSheet').hidden = true; });
+  $('dWhere').textContent = inTG ? 'Записи хранятся в облаке Telegram под твоим аккаунтом.'
+    : cap ? 'Записи хранятся только на этом телефоне. Делай резервную копию время от времени — при удалении приложения или смене телефона без неё всё пропадёт.'
+    : 'Записи хранятся только в этом браузере.';
+
+  // экспорт
+  $('dExport').onclick = async () => {
+    msg('dExMsg', 'Собираю…');
+    const ks = await keys(), vals = await getMany(ks);
+    const data = {}; ks.forEach(k => { if (vals[k]) data[k] = vals[k]; });
+    const n = Object.keys(data).length;
+    if (!n) { msg('dExMsg', 'Пока нечего сохранять — записей нет.', 'err'); return; }
+    const text = 'MOIDEN1' + JSON.stringify({ at: new Date().toISOString(), data });
+    $('dOut').value = text;
+    try { await navigator.clipboard.writeText(text); msg('dExMsg', `Скопировано (${n} ${n % 10 === 1 && n % 100 !== 11 ? 'блок' : 'блоков'}). Вставь в «Избранное» Telegram или в заметки.`, 'ok'); }
+    catch (e) { $('dOut').hidden = false; $('dOut').focus(); $('dOut').select(); msg('dExMsg', 'Не удалось скопировать автоматически — выдели текст выше и скопируй вручную.', 'err'); }
+  };
+  // импорт (подтверждение — повторным нажатием)
+  let armed = false;
+  $('dImport').onclick = async () => {
+    const raw = $('dIn').value.trim();
+    let obj = null;
+    try { if (raw.startsWith('MOIDEN1')) obj = JSON.parse(raw.slice(7)); } catch (e) {}
+    if (!obj || !obj.data || typeof obj.data !== 'object') { msg('dImMsg', 'Это не похоже на резервную копию «Мой день».', 'err'); armed = false; return; }
+    const ks = Object.keys(obj.data).filter(OWN);
+    if (!armed) { armed = true; $('dImport').textContent = `Точно заменить? (${ks.length} блоков от ${new Date(obj.at).toLocaleDateString('ru-RU')})`; msg('dImMsg', 'Нажми ещё раз для подтверждения.'); return; }
+    armed = false; $('dImport').textContent = 'Восстановить из копии';
+    msg('dImMsg', 'Восстанавливаю…');
+    const old = (await keys()).filter(k => !(k in obj.data));
+    await delMany(old);
+    let bad = 0; for (const k of ks) if (!(await setOne(k, String(obj.data[k])))) bad++;
+    if (bad) { msg('dImMsg', `Не удалось записать ${bad} блоков. Попробуй ещё раз.`, 'err'); return; }
+    msg('dImMsg', 'Готово! Перезагружаю…', 'ok');
+    setTimeout(() => location.reload(), 700);
+  };
+
+  // ежедневное напоминание — только в Android-приложении
+  if (!cap || !cap.Plugins || !cap.Plugins.LocalNotifications) return;
+  const LN = cap.Plugins.LocalNotifications, FLAG = 'notifLocal';
+  $('dNotifBlock').hidden = false;
+  const isOn = () => { try { return localStorage.getItem(FLAG) !== 'off'; } catch (e) { return true; } };
+  const paint = () => $('dNotifSw').classList.toggle('on', isOn());
+  async function schedule() {
+    const ids = Array.from({ length: 30 }, (_, i) => ({ id: 1000 + i }));
+    try { await LN.cancel({ notifications: ids }); } catch (e) {}
+    if (!isOn()) return;
+    let perm = await LN.checkPermissions();
+    if (perm.display !== 'granted') perm = await LN.requestPermissions();
+    if (perm.display !== 'granted') { msg('dNotifMsg', 'Разреши уведомления для приложения в настройках телефона.', 'err'); return; }
+    let texts = ['Хорошего дня! Не забудь занести траты, задачи и самочувствие.'];
+    try { const r = await fetch('reminders.json', { cache: 'no-store' }); const j = await r.json(); if (j.texts && j.texts.length) texts = j.texts; } catch (e) {}
+    const now = new Date(), list = [];
+    for (let i = 0; i < 30; i++) {
+      const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, 12, 0, 0);
+      if (at <= now) continue;
+      const day = Math.floor((at.getTime() + 5 * 3600e3) / 864e5);  // тот же порядок текстов, что и у бота
+      list.push({ id: 1000 + i, title: 'Мой день', body: texts[day % texts.length], schedule: { at, allowWhileIdle: true } });
+    }
+    await LN.schedule({ notifications: list });
+  }
+  $('dNotifSw').onclick = async () => { try { localStorage.setItem(FLAG, isOn() ? 'off' : 'on'); } catch (e) {} paint(); await schedule(); msg('dNotifMsg', isOn() ? 'Включено: каждый день в 12:00.' : 'Выключено.', isOn() ? 'ok' : ''); };
+  paint();
+  schedule(); // при каждом запуске продлеваем расписание на 30 дней вперёд
+})();
+</script>
 <div class="notif" id="notifBar" hidden>
   <span class="ni">🔔</span>
   <span class="nt">Ежедневное напоминание<small>Раз в день в 12:00 — пожелание и напоминание о записях</small></span>
@@ -662,9 +799,15 @@ const CATS = [
   { id: 'unexp',  e: '⚡', s: 'Непредвид.',  n: 'Непредвиденные расходы' },
 ];
 const CAT = Object.fromEntries(CATS.map(c => [c.id, c]));
-// Повседневные категории: траты идут почти каждый день, и крупная покупка в них (большая закупка продуктов) —
-// обычное дело, а не разовая. Их прогнозируем по дневному темпу. Остальные — по типичной сумме за месяц.
-const EVERYDAY = new Set(['food', 'cafe', 'taxi', 'cat', 'fun']);
+// Крупная разовая трата — один чек от 1 000 000 сум (в другой основной валюте — по курсу). Всё остальное — регулярные траты.
+const BIG_UZS = 1000000;
+const ROUGH = { UZS: 1, RUB: 0.0065, KZT: 0.04, USD: 0.000078, EUR: 0.000072 }; // если курс не загрузился
+function bigLimit() {
+  const to = mainCode();
+  if (to === 'UZS') return BIG_UZS;
+  const c = convert(BIG_UZS, 'UZS', to);
+  return roundIn(isNaN(c) ? BIG_UZS * (ROUGH[to] || 1) : c, to);
+}
 const OLD = ['food', 'cafe', 'taxi', 'home', 'mobile', 'meds', 'clothes', 'fun', 'gifts', 'unexp']; // номера из первой версии
 const catOf = id => CAT[typeof id === 'number' ? OLD[id] : id] || CAT.unexp;
 const SRCS = [
@@ -1312,31 +1455,22 @@ async function deleteEntry() {
 // Типичный месяц берём из истории (до 3 прошлых месяцев с тратами), а если её нет — из лимитов плана.
 async function forecastMonth(y, m, V, F) {
   const dim = daysIn(y, m), left = dim - TD;
+  const reg = L => sum(L) - sum(oneOffs(L));                 // регулярные = всё, кроме чеков от 1 млн
+  const curDaily = reg(V) / TD;
+  // в первые 10 дней темп смешиваем с прошлыми месяцами (до 3), а если истории нет — с лимитами плана
   const hist = [];
   for (let i = 1; i <= 3; i++) {
     const d = new Date(y, m - i, 1);
     const L = variable(await loadMonth(d.getFullYear(), d.getMonth()));
-    if (L.length) hist.push({ L, days: daysIn(d.getFullYear(), d.getMonth()) });
+    if (L.length) hist.push(reg(L) / daysIn(d.getFullYear(), d.getMonth()));
   }
-  const lim = F.p.limits || {};
-  // повседневные: темп этого месяца, в первые 10 дней смешанный с историей или лимитами
-  const curDaily = sum(V.filter(e => EVERYDAY.has(e.cat))) / TD;
   let base = null, baseSrc = '';
-  if (hist.length) { base = sum(hist, h => sum(h.L.filter(e => EVERYDAY.has(e.cat))) / h.days) / hist.length; baseSrc = 'прошлых месяцев'; }
-  else { const l = [...EVERYDAY].reduce((a, c) => a + (+lim[c] || 0), 0); if (l) { base = l / dim; baseSrc = 'лимитов плана'; } }
+  if (hist.length) { base = sum(hist, v => v) / hist.length; baseSrc = 'прошлых месяцев'; }
+  else if (F.limP) { base = F.limP / dim; baseSrc = 'лимитов плана'; }
   const w = Math.min(1, TD / 10);
   const daily = base == null ? curDaily : w * curDaily + (1 - w) * base;
-  // остальные категории: обычная сумма за месяц минус уже потраченное
-  let rest = 0;
-  CATS.filter(c => !EVERYDAY.has(c.id)).forEach(c => {
-    const spent = sum(V.filter(e => e.cat === c.id));
-    let typical = 0;
-    if (hist.length) typical = sum(hist, h => sum(h.L.filter(e => e.cat === c.id))) / hist.length;
-    else typical = +lim[c.id] || 0;
-    rest += Math.max(0, typical - spent);
-  });
   const unpaid = sum(F.p.fixed.filter(f => !F.p.paid[f.id])) + sum(F.big.filter(b => !F.p.paid['b_' + b.id]));
-  return { daily, left, rest, unpaid, w, base, baseSrc };
+  return { daily, left, rest: 0, unpaid, w, base, baseSrc };
 }
 
 /* ============ Вкладка «Анализ» ============ */
@@ -1370,21 +1504,20 @@ async function renderAna() {
   } else { cmp.textContent = '—'; $('aCmpSub').textContent = 'в прошлом месяце трат нет'; }
 
   // Крупные разовые покупки (абонемент, техника) не считаем «обычным днём»: в прогнозе они учитываются один раз
-  const big1 = oneOffs(V, F.limP);
+  if (mainCode() !== 'UZS' && !fx) await loadFx(); // порог 1 млн сум пересчитываем по курсу
+  const big1 = oneOffs(V);
   const regRate = sum(V.filter(e => !big1.includes(e))) / days;   // обычный дневной темп переменных трат
 
   $('aFcBox').hidden = !cur;
   if (cur) {
-    // Прогноз = потрачено
-    //   + повседневные категории: дневной темп × оставшиеся дни
-    //   + остальные категории: сколько обычно уходит за месяц минус уже потраченное (не меньше нуля)
-    //   + ещё не оплаченные платежи плана.
+    // Прогноз = потрачено + регулярный дневной темп × оставшиеся дни + ещё не оплаченные платежи плана.
+    // Чеки от 1 млн сум — разовые: учитываются один раз (они уже в «потрачено») и не умножаются на дни.
     const fcst = await forecastMonth(y, m, V, F);
     const fc = Math.round(F.spendF + fcst.daily * fcst.left + fcst.rest + fcst.unpaid);
     $('aFc').textContent = money(fc);
     let s = F.spendP ? (fc > F.spendP ? `<span class="over-t">выше плана на ${money(fc - F.spendP)}</span>` : `<span class="ok-t">укладываетесь в план</span>`) : '';
-    s += (s ? '<br>' : '') + `повседневные ~${short(fcst.daily)} в день`;
-    if (fcst.rest) s += ` · остальное ещё ~${short(fcst.rest)}`;
+    s += (s ? '<br>' : '') + `регулярные ~${short(fcst.daily)} в день`;
+    if (big1.length) s += ` · разовые от ${short(bigLimit())} (${short(sum(big1))}) учтены один раз`;
     if (fcst.unpaid) s += ` · платежи плана ${short(fcst.unpaid)}`;
     if (fcst.w < 1 && fcst.base != null) s += `<br>до 10-го числа темп частично берётся из ${fcst.baseSrc}`;
     else if (TD < 7) s += `<br>прошло только ${TD} ${plural(TD, 'день', 'дня', 'дней')} — оценка грубая`;
@@ -1476,17 +1609,10 @@ async function renderAna() {
   const tb = $('top5'); tb.innerHTML = '';
   top.forEach(e => tb.appendChild(entryEl(e, null, new Date(y, m, e.day).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }))));
 }
-/* Крупная разовая покупка: в 5 раз больше медианы остальных покупок месяца
-   или 15% лимитов на переменные траты и при этом заметно больше остальных покупок */
-function oneOffs(list, limP) {
-  const median = a => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[Math.floor((s.length - 1) / 2)]; };
-  return list.filter(e => {
-    if (EVERYDAY.has(e.cat)) return false;                 // закупка продуктов на неделю — не «разовая»
-    const others = list.filter(x => x !== e).map(x => x.amt);
-    const med = median(others);
-    if (others.length >= 2 && e.amt >= 5 * med) return true;
-    return limP > 0 && e.amt >= 0.15 * limP && (!others.length || e.amt >= 3 * med);
-  });
+/* Крупная разовая покупка: один чек от 1 000 000 сум (порог задан в bigLimit) */
+function oneOffs(list) {
+  const L = bigLimit();
+  return list.filter(e => e.amt >= L);
 }
 function weekdayAvg(list, y, m, days) {
   const res = Array.from({ length: 7 }, () => ({ total: 0, count: 0, avg: 0 }));
