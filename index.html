@@ -1455,7 +1455,7 @@ async function deleteEntry() {
 // Типичный месяц берём из истории (до 3 прошлых месяцев с тратами), а если её нет — из лимитов плана.
 async function forecastMonth(y, m, V, F) {
   const dim = daysIn(y, m), left = dim - TD;
-  const reg = L => sum(L) - sum(oneOffs(L));                 // регулярные = всё, кроме чеков от 1 млн
+  const reg = L => sum(L);                                   // средний день — со всеми тратами, включая крупные чеки
   const curDaily = reg(V) / TD;
   // в первые 10 дней темп смешиваем с прошлыми месяцами (до 3), а если истории нет — с лимитами плана
   const hist = [];
@@ -1510,14 +1510,13 @@ async function renderAna() {
 
   $('aFcBox').hidden = !cur;
   if (cur) {
-    // Прогноз = потрачено + регулярный дневной темп × оставшиеся дни + ещё не оплаченные платежи плана.
-    // Чеки от 1 млн сум — разовые: учитываются один раз (они уже в «потрачено») и не умножаются на дни.
+    // Прогноз = средний день со ВСЕМИ переменными тратами × дней в месяце
+    //   + обязательные платежи плана (оплаченные и ещё нет) — они бывают раз в месяц, на дни не умножаются.
     const fcst = await forecastMonth(y, m, V, F);
     const fc = Math.round(F.spendF + fcst.daily * fcst.left + fcst.rest + fcst.unpaid);
     $('aFc').textContent = money(fc);
     let s = F.spendP ? (fc > F.spendP ? `<span class="over-t">выше плана на ${money(fc - F.spendP)}</span>` : `<span class="ok-t">укладываетесь в план</span>`) : '';
-    s += (s ? '<br>' : '') + `регулярные ~${short(fcst.daily)} в день`;
-    if (big1.length) s += ` · разовые от ${short(bigLimit())} (${short(sum(big1))}) учтены один раз`;
+    s += (s ? '<br>' : '') + `в среднем ~${short(fcst.daily)} в день со всеми тратами`;
     if (fcst.unpaid) s += ` · платежи плана ${short(fcst.unpaid)}`;
     if (fcst.w < 1 && fcst.base != null) s += `<br>до 10-го числа темп частично берётся из ${fcst.baseSrc}`;
     else if (TD < 7) s += `<br>прошло только ${TD} ${plural(TD, 'день', 'дня', 'дней')} — оценка грубая`;
@@ -1534,7 +1533,7 @@ async function renderAna() {
     .sort((a, b) => b.v - a.v);
   // наблюдения строим по переменным тратам: обязательные платежи и так известны заранее
   const varTotal = sum(V), period = cur ? 'за тот же период прошлого месяца' : 'в прошлом месяце';
-  big1.slice(0, 2).forEach(e => ins.push(['🧾', `Крупная разовая покупка: «${catOf(e.cat).s}» ${money(e.amt)}${e.note ? ` (${e.note})` : ''}. В прогноз и «обычный день» она не умножается. Если это регулярный платёж — абонемент, подписка, — внесите его в обязательные платежи плана.`]));
+  big1.slice(0, 2).forEach(e => ins.push(['🧾', `Крупная покупка: «${catOf(e.cat).s}» ${money(e.amt)}${e.note ? ` (${e.note})` : ''}. Она заметно поднимает средний день и прогноз. Если это регулярный платёж — абонемент, подписка, — внесите его в обязательные платежи плана: тогда он посчитается один раз.`]));
   const byVar = [...byCat].sort((a, b) => b.vv - a.vv);
   if (varTotal && byVar[0].vv) ins.push(['🥇', `Из переменных трат больше всего уходит на «${byVar[0].c.s}» — ${Math.round(byVar[0].vv / varTotal * 100)}%.`]);
   const prevVar = c => sum(variable(prevCmp).filter(e => e.cat === c));
