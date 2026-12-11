@@ -86,8 +86,9 @@ jobs:
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           IN=app/android/app/build/outputs/apk/release/app-release-unsigned.apk
           "$BT/zipalign" -p -f 4 "$IN" aligned.apk
+          export KSP="$(cat "$RUNNER_TEMP/sign/pass.txt")"
           "$BT/apksigner" sign --ks "$RUNNER_TEMP/sign/ks.jks" --ks-key-alias moiden \
-            --ks-pass file:"$RUNNER_TEMP/sign/pass.txt" --key-pass file:"$RUNNER_TEMP/sign/pass.txt" \
+            --ks-pass env:KSP --key-pass env:KSP \
             --out moi-den.apk aligned.apk
           "$BT/apksigner" verify moi-den.apk && echo "Подпись в порядке"
           rm -rf "$RUNNER_TEMP/sign"
