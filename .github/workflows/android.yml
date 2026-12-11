@@ -1,0 +1,101 @@
+name: Собрать APK
+
+# Запускается вручную: Actions → «Собрать APK» → Run workflow.
+# Результат — релиз на странице Releases с файлом moi-den.apk (прямая ссылка для скачивания на телефон).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write             # сохранить зашифрованный ключ подписи и создать релиз
+
+concurrency:
+  group: android
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # Ключ подписи. Нужен ОДИН и тот же для всех версий, иначе обновление не встанет поверх старого.
+      # При первой сборке создаётся новый ключ и сохраняется в репозиторий в зашифрованном виде
+      # (android-app/signing.enc, шифрование AES-256 паролем из секрета SUBS_KEY). Ключа в открытом виде нигде нет.
+      - name: Ключ подписи
+        env:
+          SUBS_KEY: ${{ secrets.SUBS_KEY }}
+        run: |
+          set -e
+          if [ -z "$SUBS_KEY" ]; then echo "Нет секрета SUBS_KEY"; exit 1; fi
+          mkdir -p "$RUNNER_TEMP/sign"
+          if [ -f android-app/signing.enc ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:SUBS_KEY -in android-app/signing.enc | tar xz -C "$RUNNER_TEMP/sign"
+            echo "Ключ подписи расшифрован"
+          else
+            P=$(openssl rand -hex 24)
+            keytool -genkeypair -keystore "$RUNNER_TEMP/sign/ks.jks" -alias moiden -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$P" -keypass "$P" -dname "CN=Moi Den, O=Personal, C=UZ" >/dev/null 2>&1
+            printf '%s' "$P" > "$RUNNER_TEMP/sign/pass.txt"
+            tar cz -C "$RUNNER_TEMP/sign" ks.jks pass.txt | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:SUBS_KEY -out android-app/signing.enc
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add android-app/signing.enc
+            git commit -m "Ключ подписи APK (зашифрован)"
+            git pull --rebase && git push
+            echo "Создан новый ключ подписи"
+          fi
+          echo "::add-mask::$(cat "$RUNNER_TEMP/sign/pass.txt")"
+
+      - name: Проект Android (Capacitor)
+        run: |
+          set -e
+          mkdir app && cd app
+          npm init -y >/dev/null
+          npm i @capacitor/core@6.2.4 @capacitor/cli@6.2.4 @capacitor/android@6.2.4 @capacitor/local-notifications@6.1.3
+          mkdir www && echo '<!doctype html><meta charset="utf-8"><title>Мой день</title>' > www/index.html
+          cp ../android-app/capacitor.config.json .
+          npx cap add android
+          npx cap sync android
+          # иконки и заставка
+          RES=android/app/src/main/res
+          rm -rf "$RES/mipmap-anydpi-v26"
+          cp -r ../android-app/res/* "$RES/"
+          find "$RES" -name splash.png -exec cp ../android-app/splash.png {} \;
+          # номер версии = номер сборки
+          sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/" android/app/build.gradle
+          sed -i "s/versionName \"1.0\"/versionName \"1.${{ github.run_number }}\"/" android/app/build.gradle
+
+      - name: Сборка
+        run: |
+          cd app/android
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon -q
+
+      - name: Подпись
+        run: |
+          set -e
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          IN=app/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          "$BT/zipalign" -p -f 4 "$IN" aligned.apk
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/sign/ks.jks" --ks-key-alias moiden \
+            --ks-pass file:"$RUNNER_TEMP/sign/pass.txt" --key-pass file:"$RUNNER_TEMP/sign/pass.txt" \
+            --out moi-den.apk aligned.apk
+          "$BT/apksigner" verify moi-den.apk && echo "Подпись в порядке"
+          rm -rf "$RUNNER_TEMP/sign"
+
+      - name: Релиз
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v1.${{ github.run_number }}" moi-den.apk \
+            --title "Мой день 1.${{ github.run_number }}" \
+            --notes "APK для Android. Скачай moi-den.apk на телефон и установи."
