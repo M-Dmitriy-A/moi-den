@@ -96,6 +96,28 @@
   .yn button.yes.on{ background:var(--danger); color:#fff; }
   .tip{ font-size:12px; color:var(--hint); margin:8px 2px 0; line-height:1.4; }
   textarea{ width:100%; resize:vertical; min-height:64px; }
+  /* Время сна */
+  .times{ display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:4px; }
+  .tbtn{ background:var(--bg); border-radius:12px; padding:9px 12px; text-align:left; display:flex; flex-direction:column; gap:2px; }
+  .tbtn span{ font-size:12px; color:var(--hint); }
+  .tbtn b{ font-size:22px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .tbtn b.unset{ color:var(--hint); font-weight:500; }
+  .clk{ position:fixed; inset:0; z-index:150; background:rgba(0,0,0,.45); display:flex; align-items:flex-end; justify-content:center; }
+  .clk[hidden]{ display:none !important; }
+  .clkbox{ background:var(--bg); width:100%; max-width:420px; border-radius:18px 18px 0 0; padding:14px 16px calc(18px + env(safe-area-inset-bottom, 0px)); }
+  .clkt{ text-align:center; font-size:14px; color:var(--hint); }
+  .clkd{ display:flex; justify-content:center; align-items:center; gap:2px; margin:6px 0 8px; font-size:44px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .clkd button{ font-size:inherit; font-weight:inherit; padding:2px 8px; border-radius:12px; color:var(--hint); }
+  .clkd button.on{ background:var(--card); color:var(--btn); }
+  .clkface{ display:block; width:min(300px, 84vw); height:auto; margin:0 auto; touch-action:none; user-select:none; -webkit-user-select:none; }
+  .clkface text{ font-family:inherit; font-size:15px; fill:var(--text); text-anchor:middle; dominant-baseline:central; pointer-events:none; }
+  .clkface text.in{ font-size:12px; fill:var(--hint); }
+  .clkface text.sel{ fill:var(--btn-text); }
+  .clkhint{ text-align:center; font-size:12px; color:var(--hint); margin:6px 0 0; min-height:1em; }
+  .clkbtns{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-top:12px; }
+  .clkbtns button{ padding:12px 6px; border-radius:12px; background:var(--card); font-weight:600; font-size:14px; }
+  .clkbtns .ok{ background:var(--btn); color:var(--btn-text); }
+  .clkbtns .del{ color:var(--danger); }
   .recent{ display:flex; flex-direction:column; gap:6px; }
   .rday{ display:flex; align-items:center; gap:10px; background:var(--card); border-radius:12px; padding:9px 12px; text-align:left; width:100%; }
   .rday .rd{ width:62px; flex:0 0 auto; font-size:13px; font-weight:600; }
@@ -383,7 +405,11 @@
 
   <div class="card" data-sec="sl">
     <div class="ch"><span class="ce">😴</span><span class="cn">Сон прошлой ночью</span><span class="cx" id="slGoal"></span></div>
-    <div class="slabel"><span>Сколько спали</span></div>
+    <div class="times">
+      <button class="tbtn" id="tBed" type="button"><span>🌙 Лёг</span><b class="num">—</b></button>
+      <button class="tbtn" id="tWake" type="button"><span>☀️ Встал</span><b class="num">—</b></button>
+    </div>
+    <div class="slabel"><span>Сколько спали</span><span id="slAuto"></span></div>
     <div class="stepper" id="stSl"><button class="sb" data-d="-0.5" aria-label="Меньше">−</button><div class="sv num"></div><button class="sb" data-d="0.5" aria-label="Больше">+</button><button class="clr" aria-label="Стереть значение" hidden>✕</button></div>
     <div class="slabel"><span>Качество сна</span><span>1 — плохо · 5 — отлично</span></div>
     <div class="scale" id="scSq"></div>
@@ -422,6 +448,17 @@
   <h2>Последние дни</h2>
   <div class="recent" id="recent"></div>
 </section>
+
+<!-- Часы: выбор времени отбоя/подъёма -->
+<div class="clk" id="clk" hidden>
+  <div class="clkbox" role="dialog" aria-modal="true" aria-labelledby="clkT">
+    <div class="clkt" id="clkT"></div>
+    <div class="clkd"><button id="clkH" type="button">23</button>:<button id="clkM" type="button">00</button></div>
+    <svg class="clkface" id="clkFace" viewBox="0 0 300 300" aria-label="Циферблат"></svg>
+    <div class="clkhint" id="clkHint"></div>
+    <div class="clkbtns"><button class="del" id="clkDel" type="button">Стереть</button><button id="clkNo" type="button">Отмена</button><button class="ok" id="clkOk" type="button">Готово</button></div>
+  </div>
+</div>
 
 <!-- ============ Анализ ============ -->
 <section id="tabAna" hidden>
@@ -612,7 +649,7 @@ function setupStepper(box, key, opt) {
 function paintStepper(box, key, opt) {
   const v = cur[key], sv = box.querySelector('.sv');
   sv.classList.toggle('unset', v == null);
-  sv.textContent = v == null ? '—' : opt.unit ? fmt(v) + ' ' + opt.unit : String(v);
+  sv.textContent = v == null ? '—' : opt.unit ? fmt(v, 2) + ' ' + opt.unit : String(v);
   const z = box.querySelector('.zero'); if (z) z.classList.toggle('on', v === 0);
   box.querySelector('.clr').hidden = v == null;
 }
@@ -696,7 +733,7 @@ function renderRecent() {
     const d = addDays(TODAY, -i), r = (dkey(d) === dkey(view) ? cur : rec(d)) || {};
     const parts = [];
     if (on('w') && r.w != null) parts.push(`⚖️ <b>${fmt(r.w)}</b>`);
-    if (on('sl') && r.sl != null) parts.push(`😴 <b>${fmt(r.sl)} ч</b>`);
+    if (on('sl') && r.sl != null) parts.push(`😴 <b>${fmt(r.sl, 2)} ч</b>${r.bt != null && r.wt != null ? ` ${hm(r.bt)}–${hm(r.wt)}` : ''}`);
     if (on('wb') && r.md != null) parts.push(MD[r.md - 1]);
     if (on('al') && r.al != null) parts.push(r.al ? `🍷 <b>${r.al}</b>` : '🍷 0');
     if (on('sw') && r.sw === 1) parts.push('🍰'); if (on('ff') && r.ff === 1) parts.push('🍔');
@@ -720,6 +757,83 @@ async function openDay(d) {
   if (tab === 'day') window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
+/* ===== Время отбоя и подъёма: аналоговые часы =====
+   В записи дня: bt — во сколько лёг, wt — во сколько встал (минуты от полуночи).
+   Если заданы оба, «Сколько спали» считается само (с шагом 15 минут). */
+const hm = m => m == null ? '—' : `${pad(Math.floor(m / 60) % 24)}:${pad(m % 60)}`;
+let clkKey = null, clkVal = 0, clkMode = 'h';
+function paintTimes() {
+  [['tBed', 'bt'], ['tWake', 'wt']].forEach(([id, k]) => { const b = $(id).querySelector('b'); b.textContent = hm(cur[k]); b.classList.toggle('unset', cur[k] == null); });
+  $('slAuto').textContent = cur.bt != null && cur.wt != null ? 'по времени отбоя и подъёма' : '';
+}
+function syncSleep() {
+  if (cur.bt == null || cur.wt == null) return;
+  const dur = (cur.wt - cur.bt + 1440) % 1440;
+  cur.sl = Math.round(dur / 15) / 4;
+  paintStepper($('stSl'), 'sl', ST_SL);
+}
+// последнее заданное значение — как стартовое на циферблате
+function lastTime(k) { for (let i = 1; i <= 30; i++) { const r = rec(addDays(view, -i)); if (r && r[k] != null) return r[k]; } return k === 'bt' ? 23 * 60 : 7 * 60; }
+function openClock(k) {
+  clkKey = k; clkVal = cur[k] ?? lastTime(k); clkMode = 'h';
+  $('clkT').textContent = k === 'bt' ? '🌙 Во сколько лёг' : '☀️ Во сколько встал';
+  $('clkDel').disabled = cur[k] == null;
+  $('clk').hidden = false; drawClock();
+}
+function drawClock() {
+  const h = Math.floor(clkVal / 60), m = clkVal % 60;
+  $('clkH').textContent = pad(h); $('clkM').textContent = pad(m);
+  $('clkH').classList.toggle('on', clkMode === 'h'); $('clkM').classList.toggle('on', clkMode === 'm');
+  $('clkHint').textContent = clkMode === 'h' ? 'Выбери час: снаружи 1–12, внутри 13–00' : 'Выбери минуты (шаг 5)';
+  const C = 150, R1 = 118, R2 = 80;
+  let s = `<circle cx="${C}" cy="${C}" r="146" fill="var(--card)"/>`;
+  // стрелка
+  let ang, r;
+  if (clkMode === 'h') { const inner = h === 0 || h > 12; ang = (h % 12) * 30; r = inner ? R2 : R1; }
+  else { ang = m * 6; r = R1; }
+  const px = C + r * Math.sin(ang * Math.PI / 180), py = C - r * Math.cos(ang * Math.PI / 180);
+  s += `<line x1="${C}" y1="${C}" x2="${px}" y2="${py}" stroke="var(--btn)" stroke-width="2.5"/><circle cx="${C}" cy="${C}" r="5" fill="var(--btn)"/><circle cx="${px}" cy="${py}" r="20" fill="var(--btn)"/>`;
+  const lbl = (v, a, rr, cls, sel) => { const x = C + rr * Math.sin(a * Math.PI / 180), y = C - rr * Math.cos(a * Math.PI / 180); return `<text x="${x}" y="${y}" class="${cls}${sel ? ' sel' : ''}">${v}</text>`; };
+  if (clkMode === 'h') {
+    for (let i = 0; i < 12; i++) {
+      const outer = i === 0 ? 12 : i, inner = i === 0 ? 0 : i + 12;
+      s += lbl(outer, i * 30, R1, '', h === outer);
+      s += lbl(inner === 0 ? '00' : inner, i * 30, R2, 'in', h === inner);
+    }
+  } else {
+    for (let i = 0; i < 12; i++) s += lbl(pad(i * 5), i * 30, R1, '', m === i * 5);
+    if (m % 5) s += `<circle cx="${px}" cy="${py}" r="3" fill="var(--btn-text)"/>`;
+  }
+  $('clkFace').innerHTML = s;
+}
+function pickFromPoint(e, final) {
+  const rc = $('clkFace').getBoundingClientRect();
+  const x = (e.clientX - rc.left) / rc.width * 300 - 150, y = (e.clientY - rc.top) / rc.height * 300 - 150;
+  let a = Math.atan2(x, -y) * 180 / Math.PI; if (a < 0) a += 360;
+  const dist = Math.hypot(x, y);
+  let h = Math.floor(clkVal / 60), m = clkVal % 60;
+  if (clkMode === 'h') {
+    const i = Math.round(a / 30) % 12, inner = dist < 99;
+    h = inner ? (i === 0 ? 0 : i + 12) : (i === 0 ? 12 : i);
+  } else m = (Math.round(a / 30) % 12) * 5;
+  const nv = h * 60 + m;
+  if (nv !== clkVal) { clkVal = nv; haptic(); }
+  drawClock();
+  if (final && clkMode === 'h') { clkMode = 'm'; setTimeout(drawClock, 120); }
+}
+let dragging = false;
+$('clkFace').addEventListener('pointerdown', e => { dragging = true; $('clkFace').setPointerCapture(e.pointerId); pickFromPoint(e, false); });
+$('clkFace').addEventListener('pointermove', e => { if (dragging) pickFromPoint(e, false); });
+$('clkFace').addEventListener('pointerup', e => { if (!dragging) return; dragging = false; pickFromPoint(e, true); });
+$('clkH').onclick = () => { clkMode = 'h'; drawClock(); };
+$('clkM').onclick = () => { clkMode = 'm'; drawClock(); };
+$('clkNo').onclick = () => { $('clk').hidden = true; };
+$('clk').addEventListener('click', e => { if (e.target === $('clk')) $('clk').hidden = true; });
+$('clkOk').onclick = () => { cur[clkKey] = clkVal; $('clk').hidden = true; haptic('success'); paintTimes(); syncSleep(); touch(); };
+$('clkDel').onclick = () => { cur[clkKey] = null; $('clk').hidden = true; haptic(); paintTimes(); touch(); };
+$('tBed').onclick = () => openClock('bt');
+$('tWake').onclick = () => openClock('wt');
+
 function renderDay() {
   // видимость разделов
   document.querySelectorAll('#tabDay [data-sec]').forEach(el => {
@@ -729,6 +843,7 @@ function renderDay() {
   $('fW').value = cur.w != null ? String(cur.w).replace('.', ',') : '';
   $('fWs').value = cur.ws != null ? String(cur.ws).replace('.', ',') : '';
   paintStepper($('stSl'), 'sl', ST_SL); paintStepper($('stAl'), 'al', ST_AL); paintStepper($('stSx'), 'sx', ST_SX);
+  paintTimes();
   paintScale($('scSq'), 'sq'); paintScale($('scEn'), 'en'); paintScale($('scMd'), 'md');
   paintYN();
   $('fNote').value = curNote;
@@ -876,6 +991,16 @@ function weekCompare(days, isMonth) {
   row(on('sw'), '🍰 Дней со сладким', 'sw', '', 0, false);
   row(on('ff'), '🍔 Дней с фастфудом', 'ff', '', 0, false);
   row(on('sx'), '❤️ Близость, раз', 'sx', '', 0, null);
+  // время — отдельные строки: hh:mm и разница в минутах (без оценки цвета)
+  const trow = (label, k, norm) => {
+    const a = vals(curD, k), b = vals(prevD, k);
+    if (!on('sl') || (!a.length && !b.length)) return;
+    const A1 = a.length ? avg(a.map(norm)) : null, B1 = b.length ? avg(b.map(norm)) : null;
+    let df = '';
+    if (A1 != null && B1 != null) { const d = Math.round(A1 - B1); df = Math.abs(d) < 5 ? '=' : `${d > 0 ? 'позже' : 'раньше'} на ${Math.abs(d) >= 60 ? Math.floor(Math.abs(d) / 60) + ' ч ' : ''}${Math.abs(d) % 60} мин`; }
+    rows.splice(3, 0, `<tr><td>${label}</td><td>${A1 == null ? '—' : hm(Math.round(A1) % 1440)}</td><td class="pv">${B1 == null ? '—' : hm(Math.round(B1) % 1440)}</td><td class="df" style="white-space:normal;font-size:12px">${df}</td></tr>`);
+  };
+  trow('☀️ Подъём', 'wt', wakeN); trow('🌙 Отбой', 'bt', bedN);
   if (!rows.length) return '';
   if (isMonth) {
     const mn = d => d.toLocaleDateString('ru-RU', { month: 'long' }).replace(/ь$/, 'я').replace(/й$/, 'я').replace(/т$/, 'та');
@@ -962,7 +1087,25 @@ function renderAna() {
         const debt = sl.slice(-7).reduce((s, v) => s + Math.max(0, goal - v), 0);
         if (debt >= 3) extra += `<p class="note-line">Недосып за последние 7 записанных ночей: <b>${fmt(debt)} ч</b>.</p>`;
       }
-      h += card('😴', 'Сон', `<div class="kpis">${k}</div>` + (sl.length > 1 ? barChart(buckets(days, 'sl', 'avg'), { color: 'var(--c-sl)', goal }) : '') + extra, days.length > 31 ? 'в среднем по неделям' : '');
+      // режим: во сколько ложишься и встаёшь
+      const bts = vals(days, 'bt'), wts = vals(days, 'wt');
+      let tm = '';
+      if (bts.length || wts.length) {
+        const sdB = sdMin(bts, bedN), sdW = sdMin(wts, wakeN);
+        let k2 = kpi('Ложишься', bts.length ? hm(avgTime(bts, bedN)) : '—', sdB != null ? `±${sdB} мин` : 'в среднем');
+        k2 += kpi('Встаёшь', wts.length ? hm(avgTime(wts, wakeN)) : '—', sdW != null ? `±${sdW} мин` : 'в среднем');
+        const sdMax = Math.max(sdB ?? 0, sdW ?? 0);
+        k2 += kpi('Режим', sdB == null && sdW == null ? '—' : sdMax <= 30 ? 'ровный' : sdMax <= 60 ? 'плавает' : 'скачет', 'отбой и подъём', sdB == null && sdW == null ? '' : sdMax <= 30 ? 'ok-t' : sdMax <= 60 ? 'warn-t' : 'bad-t');
+        tm += `<div class="kpis" style="margin-top:12px">${k2}</div>`;
+        if (days.length <= 31 && days.some(d => rec(d) && rec(d).bt != null && rec(d).wt != null)) tm += sleepWindows(days);
+        // «социальный джетлаг»: середина сна в выходные и будни
+        const both = days.filter(d => rec(d) && rec(d).bt != null && rec(d).wt != null);
+        const mid = d => { const r = rec(d); let a = bedN(r.bt), b = wakeN(r.wt); if (b <= a) b += 1440; return (a + b) / 2; };
+        const weM = both.filter(d => [0, 6].includes(d.getDay())).map(mid), wdM = both.filter(d => ![0, 6].includes(d.getDay())).map(mid);
+        if (weM.length >= 2 && wdM.length >= 3) { const diff = Math.round(avg(weM) - avg(wdM)); if (Math.abs(diff) >= 60) tm += `<p class="note-line">В выходные середина сна сдвигается на <b>${Math.floor(Math.abs(diff) / 60)} ч ${pad(Math.abs(diff) % 60)} мин ${diff > 0 ? 'позже' : 'раньше'}</b>. Такой «социальный джетлаг» в понедельник ощущается как перелёт — ровный режим обычно даёт больше энергии.</p>`; }
+        if (sdB != null && sdB > 60) tm += `<p class="note-line">Время отбоя гуляет больше чем на час. Попробуй ложиться в одно время ±30 минут — это один из самых простых способов улучшить качество сна.</p>`;
+      }
+      h += card('😴', 'Сон', `<div class="kpis">${k}</div>` + (sl.length > 1 ? barChart(buckets(days, 'sl', 'avg'), { color: 'var(--c-sl)', goal }) : '') + extra + tm, days.length > 31 ? 'в среднем по неделям' : '');
     }
   }
 
@@ -1038,6 +1181,25 @@ function renderAna() {
   $('anaBody').innerHTML = h;
 }
 
+// время отбоя: 00:30 считаем «позже» 23:30 → переносим ночные часы на следующие сутки
+const bedN = m => m < 720 ? m + 1440 : m;
+const wakeN = m => m < 720 ? m + 1440 : m; // на той же шкале «ночь»: 07:00 → 31:00
+function avgTime(list, norm) { if (!list.length) return null; return Math.round(avg(list.map(norm))) % 1440; }
+function sdMin(list, norm) { if (list.length < 3) return null; const a = avg(list.map(norm)); return Math.round(Math.sqrt(avg(list.map(v => (norm(v) - a) ** 2)))); }
+// окна сна по дням: столбик от «лёг» до «встал», шкала 20:00 → 12:00
+function sleepWindows(days) {
+  const W = 340, H = 170, L = 38, Rr = 6, T = 8, B = 20, top = 20 * 60, bot = 36 * 60;
+  const n = days.length, bw = (W - L - Rr) / n, Y = v => T + (Math.min(bot, Math.max(top, v)) - top) / (bot - top) * (H - T - B);
+  let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img">`;
+  [21, 0, 3, 6, 9].forEach(hh => { const v = (hh < 12 ? hh + 24 : hh) * 60; s += `<line x1="${L}" x2="${W - Rr}" y1="${Y(v)}" y2="${Y(v)}" stroke="currentColor" stroke-opacity=".08"/><text x="${L - 4}" y="${Y(v) + 3}" text-anchor="end">${pad(hh)}:00</text>`; });
+  days.forEach((d, i) => {
+    const r = rec(d), x = L + i * bw + bw * .18, w = Math.max(2, bw * .64);
+    if (r && r.bt != null && r.wt != null) { let a = bedN(r.bt), b = wakeN(r.wt); if (b <= a) b += 1440; s += `<rect x="${x}" y="${Y(a)}" width="${w}" height="${Math.max(2, Y(b) - Y(a))}" rx="${Math.min(4, w / 2)}" fill="var(--c-sl)"/>`; }
+    if (n <= 7 || d.getDate() % 5 === 0) s += `<text x="${x + w / 2}" y="${H - 5}" text-anchor="middle">${n <= 7 ? wd(d) : d.getDate()}</text>`;
+  });
+  return s + '</svg>';
+}
+
 // сравнение двух групп дней: показываем только заметные различия
 function insights(days) {
   const out = [];
@@ -1061,6 +1223,11 @@ function insights(days) {
     const e = cmp(good, bad, x => x.r.en), m = cmp(good, bad, x => x.r.md);
     if (e && Math.abs(e.a - e.b) >= 0.4) out.push({ e: '😴', t: `Когда спите от ${fmt(g)} ч, энергия <b>${fmt(e.a)}</b>, а при недосыпе — <b>${fmt(e.b)}</b>.`, s: `сравнение ${e.na} и ${e.nb} дней` });
     if (m && Math.abs(m.a - m.b) >= 0.4) out.push({ e: '🙂', t: `Настроение после полноценного сна <b>${fmt(m.a)}</b>, после короткого — <b>${fmt(m.b)}</b>.`, s: `сравнение ${m.na} и ${m.nb} дней` });
+  }
+  if (on('sl') && on('wb')) {
+    const late = R.filter(x => x.r.bt != null && bedN(x.r.bt) > 24 * 60 + 30), early = R.filter(x => x.r.bt != null && bedN(x.r.bt) <= 24 * 60 + 30);
+    const e = cmp(late, early, x => x.r.en);
+    if (e && Math.abs(e.a - e.b) >= 0.4) out.push({ e: '🌙', t: `Когда ложишься после 00:30, энергия <b>${fmt(e.a)}</b>, а когда раньше — <b>${fmt(e.b)}</b>.`, s: `сравнение ${e.na} и ${e.nb} дней` });
   }
   if (on('sx') && on('wb')) {
     const yes = R.filter(x => x.r.sx > 0), no = R.filter(x => x.r.sx === 0);
@@ -1118,11 +1285,11 @@ $('exportBtn').onclick = async () => {
   const keys = []; for (let i = 0; i < 36; i++) keys.push(mkey(new Date(TODAY.getFullYear(), TODAY.getMonth() - i, 1)));
   await loadMonths(keys);
   for (const k of keys) if (Object.keys(months[k] || {}).length) await loadNotes(k);
-  const head = ['дата', 'вес', 'талия', 'сон_ч', 'качество_сна', 'энергия', 'настроение', 'алкоголь', 'сладкое', 'фастфуд', 'близость', 'заметка'];
+  const head = ['дата', 'вес', 'талия', 'сон_ч', 'лёг', 'встал', 'качество_сна', 'энергия', 'настроение', 'алкоголь', 'сладкое', 'фастфуд', 'близость', 'заметка'];
   const rows = [head.join(';')];
   keys.slice().reverse().forEach(k => Object.keys(months[k] || {}).map(Number).sort((a, b) => a - b).forEach(d => {
     const r = months[k][d], n = (notes[k] && notes[k][d]) || '';
-    rows.push([`${k}-${pad(d)}`, r.w, r.ws, r.sl, r.sq, r.en, r.md, r.al, r.sw, r.ff, r.sx, n ? '"' + n.replace(/"/g, '""') + '"' : ''].map(v => v == null ? '' : String(v).replace('.', ',')).join(';'));
+    rows.push([`${k}-${pad(d)}`, r.w, r.ws, r.sl, r.bt != null ? hm(r.bt) : null, r.wt != null ? hm(r.wt) : null, r.sq, r.en, r.md, r.al, r.sw, r.ff, r.sx, n ? '"' + n.replace(/"/g, '""') + '"' : ''].map(v => v == null ? '' : String(v).replace('.', ',')).join(';'));
   }));
   const text = rows.join('\n');
   try { await navigator.clipboard.writeText(text); $('exMsg').className = 'msg ok'; $('exMsg').textContent = `Скопировано: ${rows.length - 1} ${plural(rows.length - 1, 'день', 'дня', 'дней')}. Вставьте в Excel или Google Таблицы.`; }
