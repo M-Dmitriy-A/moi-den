@@ -3,9 +3,16 @@ name: Напоминания
 on:
   schedule:
     # Время в UTC. Ташкент = UTC+5. GitHub запускает с задержкой 5–15 минут,
-    # поэтому ставим чуть раньше: 06:52 UTC ≈ 12:00 по Ташкенту.
-    - cron: '52 6 * * *'
+    # поэтому ставим чуть раньше: 08:22 UTC ≈ 13:30 и 14:22 UTC ≈ 19:30 по Ташкенту.
+    - cron: '22 8 * * *'
+    - cron: '22 14 * * *'
   workflow_dispatch:          # кнопка «Run workflow» для проверки вручную
+    inputs:
+      mode:
+        description: 'Какое напоминание отправить'
+        type: choice
+        options: [auto, day, eve]
+        default: auto
 
 permissions:
   contents: write             # сохранить обновлённый (зашифрованный) список подписчиков
@@ -27,6 +34,7 @@ jobs:
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           SUBS_KEY: ${{ secrets.SUBS_KEY }}
+          MODE: ${{ inputs.mode || 'auto' }}
         run: node remind.mjs
       - name: Сохранить зашифрованный список
         run: |
@@ -35,12 +43,12 @@ jobs:
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add subscribers.enc
             git commit -m "Обновлён список подписчиков (зашифрован)"
-            git push
+            git pull --rebase && git push
           fi
       # GitHub отключает расписание в публичных репозиториях, если 60 дней не было изменений.
       # Раз в неделю (по понедельникам) продлеваем его сами.
       - name: Не дать расписанию уснуть
-        if: github.event_name == 'schedule'
+        if: github.event_name == 'schedule' && github.event.schedule == '22 8 * * *'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
