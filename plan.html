@@ -109,7 +109,7 @@
   .tip{ color:var(--hint); font-size:12px; text-align:center; margin:10px 0 0; }
 
   /* Нижние шторки: удаление повторяющейся задачи и редактирование */
-  .sheet{ position:fixed; inset:0; background:rgba(0,0,0,.4); display:flex; align-items:flex-end; z-index:10; }
+  .sheet{ position:fixed; inset:0; background:rgba(0,0,0,.4); display:flex; align-items:flex-end; z-index:120; }
   .sheet-box{ width:100%; background:var(--bg); border-radius:16px 16px 0 0;
     padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px)); display:flex; flex-direction:column; gap:8px; }
   .sheet-title{ font-size:14px; color:var(--hint); text-align:center; margin:0 0 4px; overflow-wrap:anywhere; }
@@ -142,13 +142,19 @@
   .rbar i.full{ background:#34a853; }
   .rep-empty{ font-size:13px; color:var(--hint); margin:0; }
 
-  /* Переключатель разделов (общий для трёх страниц) */
-  .appnav{ display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px; margin:0 0 14px; }
-  .appnav a{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; padding:8px 2px 7px; border-radius:14px; background:var(--card); color:var(--hint); font-size:clamp(11px, 3.3vw, 12.5px); font-weight:600; line-height:1.15; text-decoration:none; -webkit-tap-highlight-color:transparent; white-space:nowrap; transition:background .15s, color .15s; }
-  .appnav a i{ font-style:normal; font-size:22px; line-height:1; opacity:.6; transition:filter .15s, opacity .15s; }
-  .appnav a.on{ background:var(--btn); color:var(--btn-text); box-shadow:0 3px 10px color-mix(in srgb, var(--btn) 35%, transparent); }
-  .appnav a.on i{ filter:none; opacity:1; }
+  /* Нижнее меню разделов (общее для всех страниц) */
+  .appnav{ position:fixed; left:0; right:0; bottom:0; z-index:90; display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)) 44px; gap:2px; margin:0;
+    padding:6px max(6px, env(safe-area-inset-left, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(6px, env(safe-area-inset-right, 0px));
+    background:color-mix(in srgb, var(--bg) 94%, transparent); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px);
+    border-top:1px solid color-mix(in srgb, var(--hint) 22%, transparent); }
+  .appnav a{ display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; padding:5px 1px 4px; border-radius:12px; color:var(--hint);
+    font-size:10.5px; font-weight:600; line-height:1.1; text-align:center; text-decoration:none; -webkit-tap-highlight-color:transparent; transition:background .15s, color .15s; min-width:0; }
+  .appnav a i{ font-style:normal; font-size:21px; line-height:1; opacity:.55; transition:opacity .15s; }
+  .appnav a span{ display:block; max-width:100%; overflow-wrap:anywhere; }
+  .appnav a.on{ color:var(--btn); background:color-mix(in srgb, var(--btn) 13%, transparent); }
+  .appnav a.on i{ opacity:1; }
   .appnav a:active{ opacity:.7; }
+  .appnav .gear{ display:flex; align-items:center; justify-content:center; border:none; border-radius:12px; background:none; font-size:19px; cursor:pointer; padding:0; color:var(--hint); }
 
   /* Плашка «Включить напоминания» */
   .notif{ display:flex; align-items:center; gap:10px; background:var(--card); border-radius:14px; padding:10px 12px; margin:-4px 0 14px; }
@@ -160,9 +166,7 @@
   .notif .yes{ background:var(--btn); color:var(--btn-text); }
   .notif .no{ background:none; color:var(--hint); padding:3px 12px; font-weight:500; }
 
-  /* ⚙️ Данные: резервная копия и уведомления (общий блок для трёх разделов) */
-  .appnav.withgear{ grid-template-columns:repeat(3, minmax(0, 1fr)) 40px; }
-  .appnav .gear{ display:flex; align-items:center; justify-content:center; border:none; border-radius:14px; background:var(--card); font-size:18px; cursor:pointer; padding:0; color:var(--hint); }
+  /* ⚙️ Данные: резервная копия и уведомления (общий блок для всех разделов) */
   .dsheet{ position:fixed; inset:0; z-index:200; background:rgba(0,0,0,.45); display:flex; align-items:flex-end; justify-content:center; }
   .dsheet[hidden]{ display:none !important; }
   .dbox{ background:var(--bg); color:var(--text); width:100%; max-width:560px; max-height:88vh; overflow:auto; border-radius:18px 18px 0 0; padding:16px 16px calc(20px + env(safe-area-inset-bottom, 0px)); font-size:14px; }
@@ -179,27 +183,36 @@
   .dbox .dsw{ width:48px; height:28px; border-radius:14px; background:color-mix(in srgb, var(--hint) 35%, transparent); position:relative; flex:0 0 auto; margin:0; padding:0; }
   .dbox .dsw::after{ content:""; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%; background:#fff; transition:left .15s; }
   .dbox .dsw.on{ background:#34a853; } .dbox .dsw.on::after{ left:23px; }
+  .dbox .drem{ display:grid; grid-template-columns:1fr 56px 56px; align-items:center; gap:8px 6px; background:var(--card); border-radius:12px; padding:10px 12px; }
+  .dbox .drem b{ text-align:center; font-size:12px; color:var(--hint); font-weight:600; }
+  .dbox .drem .dsw{ justify-self:center; }
 </style>
 </head>
 <body>
-<nav class="appnav"><a data-app="plan" href="plan.html" class="on" aria-current="page"><i>✅</i><span>Мой день</span></a><a data-app="fin" href="index.html"><i>💰</i><span>Мои финансы</span></a><a data-app="health" href="health.html"><i>❤️</i><span>Моё здоровье</span></a></nav>
+<nav class="appnav"><a data-app="plan" href="plan.html" class="on" aria-current="page"><i>✅</i><span>Мой день</span></a><a data-app="fin" href="index.html"><i>💰</i><span>Мои финансы</span></a><a data-app="health" href="health.html"><i>❤️</i><span>Моё здоровье</span></a><a data-app="food" href="food.html"><i>🍽</i><span>Моё питание</span></a></nav>
 <div class="dsheet" id="dSheet" hidden>
   <div class="dbox" role="dialog" aria-modal="true" aria-label="Данные">
     <h3>⚙️ Данные</h3>
     <p id="dWhere"></p>
     <div id="dNotifBlock" hidden>
-      <h4>Напоминание</h4>
-      <div class="drow"><span>Каждый день в 12:00</span><button class="dsw" id="dNotifSw" role="switch" aria-label="Напоминание в 12:00"></button></div>
+      <h4>Напоминания</h4>
+      <div class="drem">
+        <span></span><b>13:30</b><b>19:30</b>
+        <span>🍽 Записать еду</span><button class="dsw" data-b="0" role="switch" aria-label="Еда в 13:30"></button><button class="dsw" data-b="1" role="switch" aria-label="Еда в 19:30"></button>
+        <span>💰 Записать траты</span><button class="dsw" data-b="2" role="switch" aria-label="Траты в 13:30"></button><button class="dsw" data-b="3" role="switch" aria-label="Траты в 19:30"></button>
+      </div>
+      <p id="dRemNote"></p>
+      <button class="pri" id="dRemSave" hidden>Сохранить в боте</button>
       <div class="dmsg" id="dNotifMsg"></div>
     </div>
     <h4>Резервная копия</h4>
-    <p>Все записи трёх разделов одним блоком текста. Сохрани его, например, в «Избранное» Telegram — из него можно восстановить данные на другом телефоне или перенести их из Telegram в приложение и обратно.</p>
+    <p>Все записи всех разделов одним блоком текста (кроме фото еды — они хранятся только на телефоне). Сохраните его, например, в «Избранное» Telegram — из него можно восстановить данные на другом телефоне или перенести их из Telegram в приложение и обратно.</p>
     <button class="pri" id="dExport">Скопировать резервную копию</button>
     <textarea id="dOut" readonly hidden aria-label="Резервная копия"></textarea>
     <div class="dmsg" id="dExMsg"></div>
     <h4>Восстановить</h4>
-    <p>Вставь сюда текст резервной копии. Текущие записи на этом устройстве будут заменены.</p>
-    <textarea id="dIn" placeholder="Вставь резервную копию…" aria-label="Текст резервной копии"></textarea>
+    <p>Вставьте сюда текст резервной копии. Текущие записи на этом устройстве будут заменены.</p>
+    <textarea id="dIn" placeholder="Вставьте резервную копию…" aria-label="Текст резервной копии"></textarea>
     <button class="danger" id="dImport">Восстановить из копии</button>
     <div class="dmsg" id="dImMsg"></div>
     <button id="dClose">Закрыть</button>
@@ -214,7 +227,7 @@
   const cloud = inTG && tg.isVersionAtLeast && tg.isVersionAtLeast('6.9') ? tg.CloudStorage : null;
   const cap = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() ? window.Capacitor : null;
   // какие ключи — записи пользователя (служебные вроде курса валют и флагов не переносим)
-  const OWN = k => /^(m|i|p|y|sv|h|n|pm|d)_/.test(k) || ['goals', 'ch', 'settings', 'rules', 'hs'].includes(k);
+  const OWN = k => /^(m|i|p|y|sv|h|n|pm|d|f|fd)_/.test(k) || ['goals', 'ch', 'settings', 'rules', 'hs', 'fs', 'rem'].includes(k);
   const keys = () => new Promise(res => {
     if (cloud) cloud.getKeys((e, k) => res(e ? [] : (k || []).filter(OWN)));
     else { try { res(Object.keys(localStorage).filter(OWN)); } catch (e) { res([]); } }
@@ -236,8 +249,8 @@
   g.onclick = () => { $('dSheet').hidden = false; $('dOut').hidden = true; ['dExMsg', 'dImMsg'].forEach(i => msg(i, '')); };
   $('dClose').onclick = () => { $('dSheet').hidden = true; };
   $('dSheet').addEventListener('click', e => { if (e.target === $('dSheet')) $('dSheet').hidden = true; });
-  $('dWhere').textContent = inTG ? 'Записи хранятся в облаке Telegram под твоим аккаунтом.'
-    : cap ? 'Записи хранятся только на этом телефоне. Делай резервную копию время от времени — при удалении приложения или смене телефона без неё всё пропадёт.'
+  $('dWhere').textContent = inTG ? 'Записи хранятся в облаке Telegram под вашим аккаунтом.'
+    : cap ? 'Записи хранятся только на этом телефоне. Делайте резервную копию время от времени — при удалении приложения или смене телефона без неё всё пропадёт.'
     : 'Записи хранятся только в этом браузере.';
 
   // экспорт
@@ -249,8 +262,8 @@
     if (!n) { msg('dExMsg', 'Пока нечего сохранять — записей нет.', 'err'); return; }
     const text = 'MOIDEN1' + JSON.stringify({ at: new Date().toISOString(), data });
     $('dOut').value = text;
-    try { await navigator.clipboard.writeText(text); msg('dExMsg', `Скопировано (${n} ${n % 10 === 1 && n % 100 !== 11 ? 'блок' : 'блоков'}). Вставь в «Избранное» Telegram или в заметки.`, 'ok'); }
-    catch (e) { $('dOut').hidden = false; $('dOut').focus(); $('dOut').select(); msg('dExMsg', 'Не удалось скопировать автоматически — выдели текст выше и скопируй вручную.', 'err'); }
+    try { await navigator.clipboard.writeText(text); msg('dExMsg', `Скопировано (${n} ${n % 10 === 1 && n % 100 !== 11 ? 'блок' : 'блоков'}). Вставьте в «Избранное» Telegram или в заметки.`, 'ok'); }
+    catch (e) { $('dOut').hidden = false; $('dOut').focus(); $('dOut').select(); msg('dExMsg', 'Не удалось скопировать автоматически — выделите текст выше и скопируйте вручную.', 'err'); }
   };
   // импорт (подтверждение — повторным нажатием)
   let armed = false;
@@ -260,49 +273,74 @@
     try { if (raw.startsWith('MOIDEN1')) obj = JSON.parse(raw.slice(7)); } catch (e) {}
     if (!obj || !obj.data || typeof obj.data !== 'object') { msg('dImMsg', 'Это не похоже на резервную копию «Мой день».', 'err'); armed = false; return; }
     const ks = Object.keys(obj.data).filter(OWN);
-    if (!armed) { armed = true; $('dImport').textContent = `Точно заменить? (${ks.length} блоков от ${new Date(obj.at).toLocaleDateString('ru-RU')})`; msg('dImMsg', 'Нажми ещё раз для подтверждения.'); return; }
+    if (!armed) { armed = true; $('dImport').textContent = `Точно заменить? (${ks.length} блоков от ${new Date(obj.at).toLocaleDateString('ru-RU')})`; msg('dImMsg', 'Нажмите ещё раз для подтверждения.'); return; }
     armed = false; $('dImport').textContent = 'Восстановить из копии';
     msg('dImMsg', 'Восстанавливаю…');
     const old = (await keys()).filter(k => !(k in obj.data));
     await delMany(old);
     let bad = 0; for (const k of ks) if (!(await setOne(k, String(obj.data[k])))) bad++;
-    if (bad) { msg('dImMsg', `Не удалось записать ${bad} блоков. Попробуй ещё раз.`, 'err'); return; }
+    if (bad) { msg('dImMsg', `Не удалось записать ${bad} блоков. Попробуйте ещё раз.`, 'err'); return; }
     msg('dImMsg', 'Готово! Перезагружаю…', 'ok');
     setTimeout(() => location.reload(), 700);
   };
 
-  // ежедневное напоминание — только в Android-приложении
-  if (!cap || !cap.Plugins || !cap.Plugins.LocalNotifications) return;
-  const LN = cap.Plugins.LocalNotifications, FLAG = 'notifLocal';
+  // Напоминания: 4 переключателя — еда 13:30, еда 19:30, траты 13:30, траты 19:30.
+  // В Telegram их присылает бот: настройка уходит ему ссылкой /start pXXXX. В Android-приложении — уведомления самого приложения.
+  const BOT = 'Trachu_s_umom_bot';
+  const LN = cap && cap.Plugins && cap.Plugins.LocalNotifications;
+  if (!inTG && !LN) return;                    // в обычном браузере напоминаний нет
   $('dNotifBlock').hidden = false;
-  const isOn = () => { try { return localStorage.getItem(FLAG) !== 'off'; } catch (e) { return true; } };
-  const paint = () => $('dNotifSw').classList.toggle('on', isOn());
+  const REM = 'rem';
+  let bits = '1111', saved = '1111';
+  const getRem = () => new Promise(res => {
+    if (cloud) cloud.getItem(REM, (e, v) => res(!e && /^[01]{4}$/.test(v || '') ? v : null));
+    else { try { const v = localStorage.getItem(REM); res(/^[01]{4}$/.test(v || '') ? v : (localStorage.getItem('notifLocal') === 'off' ? '0000' : null)); } catch (e) { res(null); } }
+  });
+  const paint = () => {
+    document.querySelectorAll('#dNotifBlock .dsw').forEach(b => { const on = bits[+b.dataset.b] === '1'; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+    $('dRemSave').hidden = !inTG || bits === saved;
+  };
+  $('dRemNote').textContent = inTG ? 'Напоминания присылает бот. После изменений нажмите «Сохранить в боте» — откроется чат с ботом; если появится кнопка «Старт», нажмите её. Настройка сработает с ближайшего напоминания.'
+    : 'Уведомления присылает само приложение.';
+  async function texts() {
+    try { const r = await fetch('reminders.json', { cache: 'no-store' }); const j = await r.json(); if (j.day && j.eve) return j; } catch (e) {}
+    return { day: ['Хорошего дня!'], eve: ['Добрый вечер!'], food: { day: '🍽 Запишите, что ели.', eve: '🍽 Запишите ужин.' }, spend: { day: '💰 Внесите траты.', eve: '💰 Внесите траты за день.' } };
+  }
   async function schedule() {
-    const ids = Array.from({ length: 30 }, (_, i) => ({ id: 1000 + i }));
-    try { await LN.cancel({ notifications: ids }); } catch (e) {}
-    if (!isOn()) return;
+    if (!LN) return;
+    try { await LN.cancel({ notifications: Array.from({ length: 60 }, (_, i) => ({ id: 1000 + i })) }); } catch (e) {}
+    if (bits === '0000') return;
     let perm = await LN.checkPermissions();
     if (perm.display !== 'granted') perm = await LN.requestPermissions();
-    if (perm.display !== 'granted') { msg('dNotifMsg', 'Разреши уведомления для приложения в настройках телефона.', 'err'); return; }
-    let texts = ['Хорошего дня! Не забудь занести траты, задачи и самочувствие.'];
-    try { const r = await fetch('reminders.json', { cache: 'no-store' }); const j = await r.json(); if (j.texts && j.texts.length) texts = j.texts; } catch (e) {}
-    const now = new Date(), list = [];
-    for (let i = 0; i < 30; i++) {
-      const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, 12, 0, 0);
-      if (at <= now) continue;
-      const day = Math.floor((at.getTime() + 5 * 3600e3) / 864e5);  // тот же порядок текстов, что и у бота
-      list.push({ id: 1000 + i, title: 'Мой день', body: texts[day % texts.length], schedule: { at, allowWhileIdle: true } });
-    }
-    await LN.schedule({ notifications: list });
+    if (perm.display !== 'granted') { msg('dNotifMsg', 'Разрешите уведомления для приложения в настройках телефона.', 'err'); return; }
+    const T = await texts(), now = new Date(), list = [];
+    for (let i = 0; i < 30; i++) [[13, 30, 'day', 0], [19, 30, 'eve', 1]].forEach(([h, m, S, slot]) => {
+      const food = bits[slot] === '1', spend = bits[2 + slot] === '1';
+      if (!food && !spend) return;
+      const at = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, h, m, 0);
+      if (at <= now) return;
+      const day = Math.floor((at.getTime() + 5 * 3600e3) / 864e5);   // тот же порядок, что у бота: заголовки не повторяются 31+ дней
+      const lines = [T[S][day % T[S].length]]; if (food) lines.push(T.food[S]); if (spend) lines.push(T.spend[S]);
+      list.push({ id: 1000 + i * 2 + slot, title: 'Мой день', body: lines.join('\n'), schedule: { at, allowWhileIdle: true } });
+    });
+    if (list.length) await LN.schedule({ notifications: list });
   }
-  $('dNotifSw').onclick = async () => { try { localStorage.setItem(FLAG, isOn() ? 'off' : 'on'); } catch (e) {} paint(); await schedule(); msg('dNotifMsg', isOn() ? 'Включено: каждый день в 12:00.' : 'Выключено.', isOn() ? 'ok' : ''); };
-  paint();
-  schedule(); // при каждом запуске продлеваем расписание на 30 дней вперёд
+  document.querySelectorAll('#dNotifBlock .dsw').forEach(b => b.onclick = async () => {
+    const i = +b.dataset.b; bits = bits.slice(0, i) + (bits[i] === '1' ? '0' : '1') + bits.slice(i + 1);
+    paint();
+    if (LN) { saved = bits; await setOne(REM, bits); await schedule(); msg('dNotifMsg', bits === '0000' ? 'Напоминания выключены.' : 'Сохранено ✓', 'ok'); }
+  });
+  $('dRemSave').onclick = async () => {
+    saved = bits; await setOne(REM, bits); paint();
+    msg('dNotifMsg', 'Открываю бота…', 'ok');
+    tg.openTelegramLink(`https://t.me/${BOT}?start=p${bits}`);
+  };
+  getRem().then(v => { if (v) bits = saved = v; paint(); if (LN) schedule(); });
 })();
 </script>
 <div class="notif" id="notifBar" hidden>
   <span class="ni">🔔</span>
-  <span class="nt">Ежедневное напоминание<small>Раз в день в 12:00 — пожелание и напоминание о записях</small></span>
+  <span class="nt">Напоминания от бота<small>В 13:30 и 19:30 — записать еду и траты. Настроить можно в ⚙️</small></span>
   <span class="nb"><button class="yes" id="notifYes">Включить</button><button class="no" id="notifNo">Не надо</button></span>
 </div>
 <script>
@@ -320,7 +358,7 @@
   get(v => { if (!v) bar.hidden = false; });
   document.getElementById('notifYes').onclick = () => {
     bar.hidden = true;
-    set('on', () => tg.openTelegramLink('https://t.me/' + BOT + '?start=remind'));
+    set('on', () => tg.openTelegramLink('https://t.me/' + BOT + '?start=p1111'));
   };
   document.getElementById('notifNo').onclick = () => { bar.hidden = true; set('no'); };
 })();
